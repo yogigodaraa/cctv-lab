@@ -78,7 +78,8 @@ jobs:
           pr=$(gh pr list --label claude-daily --state open --json number --jq '.[0].number // empty')
           if [ -z "$pr" ]; then
             echo "mode=new" >> "$GITHUB_OUTPUT"
-            echo "branch=claude/daily-$(date -u +%F)" >> "$GITHUB_OUTPUT"
+            # Run id and attempt keep a re-run on the same day off an older branch.
+            echo "branch=claude/daily-$(date -u +%F)-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           echo "pr=$pr" >> "$GITHUB_OUTPUT"
@@ -213,11 +214,23 @@ jobs:
             echo "No new commits on $BRANCH; nothing to push."
             exit 0
           fi
-          # Hard limits the prompt also states: no workflow, secrets or PR-text files committed.
-          if git diff --name-only "origin/$BASE...HEAD" | grep -E '^\.github/|(^|/)\.env|^\.claude-daily-(pr\.md|replies\.json)$'; then
-            echo "::error::The branch changes protected files; not pushing."
-            exit 1
-          fi
+          # Hard limits the prompt also states: no workflow, secrets or PR-text files in ANY
+          # outgoing commit, not just the final tree. Paths are read NUL-separated, so a
+          # quoted file name can't slip past. A merge of the base counts only for files it
+          # changed against both parents (conflict resolutions), not what main brought in.
+          protected='^\.github/|(^|/)\.env|^\.claude-daily-(pr\.md|replies\.json)$'
+          for c in $(git rev-list "origin/$BASE..HEAD"); do
+            if [ "$(git rev-list --no-walk --parents "$c" | wc -w)" -gt 2 ]; then
+              files() { git diff-tree --cc --no-commit-id --name-only -z "$c"; }
+            else
+              files() { git diff-tree -r --no-commit-id --name-only -z "$c"; }
+            fi
+            if files | grep -qzE "$protected"; then
+              echo "::error::Commit $c changes protected files; not pushing."
+              files | grep -zE "$protected" | tr '\0' '\n'
+              exit 1
+            fi
+          done
           # Fast-forward only: a plain push can never overwrite history.
           git push "$remote" "HEAD:refs/heads/$BRANCH"
           if [ "$MODE" = new ]; then
