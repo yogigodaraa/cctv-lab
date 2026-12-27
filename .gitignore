@@ -9,3 +9,6 @@ __pycache__/
 *.mov
 .DS_Store
 .vercel
+
+# PR text written by the daily Claude job; never committed
+.claude-daily-pr.md
