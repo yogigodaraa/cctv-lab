@@ -4,7 +4,9 @@
 # change on a new branch, runs the same checks as CI and opens a pull request
 # labelled "claude-daily". If a daily PR is still open, the run tends to that PR
 # instead (fixes failing checks, answers review comments) or skips if it only
-# waits for you.
+# waits for you. Each run first reads how earlier daily PRs ended (merged, closed,
+# failed, reviewed, reverted) and keeps the lessons in LEARNINGS.md, which steers
+# the next pick.
 #
 # Merging: when AUTO_MERGE is "true", the PR is queued with `gh pr merge --auto`,
 # so GitHub merges it only after the main-branch ruleset passes (required checks,
@@ -99,7 +101,7 @@ jobs:
           settings: '{"attribution": {"commit": "", "pr": "", "sessionUrl": false}}'
           claude_args: |
             --max-turns 120
-            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(git status),Bash(git diff:*),Bash(git log:*),Bash(git add:*),Bash(git commit:*),Bash(git switch:*),Bash(git checkout:*),Bash(git fetch:*),Bash(git merge:*),Bash(git push origin:*),Bash(gh pr create:*),Bash(gh pr view:*),Bash(gh pr checks:*),Bash(gh pr diff:*),Bash(gh run view:*),Bash(gh api graphql:*)"
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(git status),Bash(git diff:*),Bash(git log:*),Bash(git add:*),Bash(git commit:*),Bash(git switch:*),Bash(git checkout:*),Bash(git fetch:*),Bash(git merge:*),Bash(git push origin:*),Bash(gh pr create:*),Bash(gh pr list:*),Bash(gh pr view:*),Bash(gh pr checks:*),Bash(gh pr diff:*),Bash(gh run view:*),Bash(gh api graphql:*)"
             --disallowedTools "Bash(gh pr merge:*),Bash(git push --force:*),Bash(git push -f:*),Bash(git reset --hard:*),Bash(git rebase:*)"
           prompt: |
             You are the daily maintainer of ${{ github.repository }}. Nobody is watching this run,
@@ -120,9 +122,22 @@ jobs:
             on that branch with normal commits (merge the base branch in if it conflicts; never
             rebase or force-push), push, reply briefly to each review thread you addressed and
             resolve it. If you disagree with a comment, reply with the reason and leave it open.
+            Add a dated line to the Log in LEARNINGS.md for any lesson the failure or review
+            teaches (for example "keep PRs under 150 lines" or "run the email-web build too").
             Then stop.
 
             If MODE is "new":
+            0. Learn from earlier runs before choosing. List recent daily PRs with
+               `gh pr list --label claude-daily --state all --limit 15 --json number,title,state,mergedAt,closedAt`.
+               For each one not yet logged in LEARNINGS.md, find how it ended: merged, closed
+               without merging (Yogi rejected it), failing checks (`gh pr checks`), review
+               comments from yogigodaraa or Copilot (`gh pr view --comments`), or reverted later
+               on main (`git log --oneline -40 origin/main`). Add one dated line per PR to
+               the Log in LEARNINGS.md: the outcome and the lesson. Then refresh the Patterns
+               section at the top: at most 10 short rules drawn from the Log about what gets
+               merged and what doesn't (size, kind of change, style, areas to avoid). Keep the
+               Log to its last 30 lines. Follow the Patterns when you pick and shape today's
+               change, and skip or rework items like ones that were rejected.
             1. Take the first unchecked item in IMPROVEMENTS.md, in this order of sections:
                Bugs, Security, Tests, Improvements, Features. Skip items marked "(needs Yogi)".
                First confirm the item still applies to the current code; if it doesn't, tick it
@@ -135,7 +150,7 @@ jobs:
                package.json scripts for Node folders). Install what you need with the repo's own
                lockfiles. Everything must pass. If you can't get it green, undo the code change
                and instead mark the item "(blocked: <one-line reason>)" in IMPROVEMENTS.md.
-            4. Update IMPROVEMENTS.md: tick the item and move it to Done with today's date, and
+            4. Commit the LEARNINGS.md update from step 0 with today's change. Update IMPROVEMENTS.md: tick the item and move it to Done with today's date, and
                add at most three new, concrete items you noticed while working (file and
                problem, one line each), in the right section.
             5. Create branch `claude/daily-<YYYY-MM-DD>` from main, commit with a
