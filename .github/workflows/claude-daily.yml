@@ -83,6 +83,11 @@ jobs:
             exit 0
           fi
           echo "pr=$pr" >> "$GITHUB_OUTPUT"
+          if [ "$AUTO_MERGE" != "true" ]; then
+            # Manual merging: drop any auto-merge queued while it was on, so later pushes
+            # can't merge the PR on their own.
+            gh pr merge "$pr" --disable-auto 2>/dev/null || true
+          fi
           echo "branch=$(gh pr view "$pr" --json headRefName --jq .headRefName)" >> "$GITHUB_OUTPUT"
           merge_state=$(gh pr view "$pr" --json mergeStateStatus --jq .mergeStateStatus)
           owner=${GITHUB_REPOSITORY%/*}; name=${GITHUB_REPOSITORY#*/}
@@ -149,12 +154,15 @@ jobs:
             If MODE is "new":
             0. Learn from earlier runs before choosing. List recent daily PRs with
                `gh pr list --label claude-daily --state all --limit 15 --json number,title,state,mergedAt,closedAt`.
-               For each one not yet logged in LEARNINGS.md, find how it ended: merged, closed
+               For each one not yet logged in LEARNINGS.md, and for each logged as merged
+               whose outcome may have changed since (for example a later revert), find how it
+               ended: merged, closed
                without merging (Yogi rejected it), failing checks (`gh pr checks`), review
                feedback from yogigodaraa or Copilot (`gh pr view --comments` for the conversation
                and `gh api graphql` reviewThreads for inline comments), or reverted later
                on main (`git log --oneline -40 origin/main`). Add one dated line per PR to
-               the Log in LEARNINGS.md: the outcome and the lesson. Then refresh the Patterns
+               the Log in LEARNINGS.md: the outcome and the lesson (for a PR already logged, add a
+               line only when its outcome changed, such as "reverted"). Then refresh the Patterns
                section at the top: at most 10 short rules drawn from the Log about what gets
                merged and what doesn't (size, kind of change, style, areas to avoid). Keep the
                Log to its last 30 lines. Follow the Patterns when you pick and shape today's
