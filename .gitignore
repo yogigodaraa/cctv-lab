@@ -12,3 +12,4 @@ __pycache__/
 
 # PR text written by the daily Claude job; never committed
 .claude-daily-pr.md
+.claude-daily-replies.json
